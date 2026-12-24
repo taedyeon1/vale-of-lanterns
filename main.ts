@@ -1,4 +1,3 @@
-// Vale of Lanterns entry: hands the game and its screenshots to the output and writes dossier.json.
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -21,6 +20,13 @@ import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+
+// Festival-eve check, added for Vale of Lanterns: fail early with a clear message if the vale
+// itself is missing, instead of surfacing a raw copy error halfway through handing in.
+if (!existsSync(join(here, 'game', 'index.html'))) {
+  console.error('Vale of Lanterns: game/index.html is missing - the lanterns have nowhere to shine.');
+  process.exit(1);
+}
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 mkdirSync(out, { recursive: true });

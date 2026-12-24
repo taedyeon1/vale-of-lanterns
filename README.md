@@ -1,5 +1,11 @@
 # Vale of Lanterns
 
+[![make.fun · best-open-world-game-20261224-0000](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/taedyeon1/vale-of-lanterns/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/taedyeon1/vale-of-lanterns/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+
+Entered in the [make.fun open world game competition](https://make.fun/bounty/best-open-world-game-20261224-0000).
+
 A complete open-world adventure that plays offline in a desktop browser.
 Five star-lanterns fell across the vale on festival eve. Explore Lantern
 Town, the river and its singing bridge, the Pinewood, wheat fields, Mirror
