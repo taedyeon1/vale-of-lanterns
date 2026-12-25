@@ -1,48 +1,62 @@
-# Vale of Lanterns
+# Vale of Lanterns II — The Night the Star Fell
 
-[![make.fun · best-open-world-game-20261224-0000](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
-[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/taedyeon1/vale-of-lanterns/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
-[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/taedyeon1/vale-of-lanterns/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![make.fun competition](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+[![make.fun rank](https://make.fun/badge/best-open-world-game-20261224-0000/taedyeon1/vale-of-lanterns/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+[![make.fun reward](https://make.fun/badge/best-open-world-game-20261224-0000/taedyeon1/vale-of-lanterns/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
 
-Entered in the [make.fun open world game competition](https://make.fun/bounty/best-open-world-game-20261224-0000).
+An original open-world browser game built for the
+[make.fun best open world game bounty](https://make.fun/bounty/best-open-world-game-20261224-0000).
 
-A complete open-world adventure that plays offline in a desktop browser.
-Five star-lanterns fell across the vale on festival eve. Explore Lantern
-Town, the river and its singing bridge, the Pinewood, wheat fields, Mirror
-Lake, Starlight Lighthouse and Castle Lanternspire — on foot or by
-lantern-cart — gather the lanterns, light the lighthouse, and bring the
-Festival of Lanterns home.
+On the night of the Lantern Festival, the valley's guiding star fell from the
+sky and its light scattered as shards across the vale. You are the new
+lantern-keeper's apprentice. Cross a living valley — Lantern Town, the
+Whisperwood, the river bridge, wheat fields, a lake lighthouse and the old
+castle — talk to its people, fight the Gloom slimes that feed on fallen light,
+relight the three wayshrines, face the Gloom Warden, and bring the star home
+in time for the festival.
 
 ## Play
 
-Open `game/index.html` in a desktop browser (or serve `game/` with any
-static server). No network, no build step, no dependencies.
+Open `game/index.html` in a desktop browser, or serve the folder:
 
-- **WASD / arrow keys / click** — move
-- **Shift** — run
-- **E** — talk to people
-- **F** — ride / leave the lantern-cart
-- **M** — full map of the vale
+```sh
+python3 -m http.server -d game 8080
+# then open http://localhost:8080
+```
 
-## What's inside
+No network, no build step, no dependencies: the whole game is one HTML file
+with synthesized WebAudio sound.
 
-- A 3400×2500 hand-built world: town plaza with fountain, bakery, inn,
-  smithy, library and market; a river, lake, pine forest, wheat fields,
-  snow-capped mountains, three lamp-lit roads and a bridge
-- A five-step quest chain with six named NPCs and dialogue
-- A rideable horse-drawn lantern-cart (faster travel, animated horse)
-- Minimap + full map, quest tracker, gold objective markers
-- Day/night cycle, fireflies, chimney smoke, glowing street lamps and a
-  festival finale with rising sky lanterns
-- Everything drawn in code on one canvas; original art, names and story
+## Controls
 
-## Handing in
+- **WASD / Arrow keys** — move (smooth acceleration, click-to-move also works)
+- **Shift** — sprint (uses stamina) · **Space / J / mouse click on a foe** — sword swing
+- **E** — talk / interact · **1 / 2** — dialogue choices
+- **F** — mount or leave your horse · **M** — world map · **Tab** — journal & achievements
+- **N** — mute · touch devices get a virtual joystick and buttons
 
-`main.ts` (Node 22) copies `game/` and `screenshots/` to `/output` and
-writes `dossier.json` with the vendored make.fun library:
+## What is inside
+
+- A 3800×2700 open world: town with plaza fountain and market, forest, river
+  and bridge, lake and lighthouse, wheat fields, snow peaks and a castle.
+- A 7-step main story with a beginning, a twist and a festival ending, plus
+  side quests (the blacksmith's ember ore, a child's lost cat).
+- 10 named NPCs whose dialogue changes with your progress, with typewriter
+  text and branching choices that change replies and rewards.
+- Combat with enemy patrol/chase AI, telegraphed lunges, knockback, drops and
+  a boss; stamina, sprinting, i-frames and a rideable horse.
+- Day/night cycle that strengthens the Gloom at night and moves townsfolk,
+  collectible star lanterns and coins you can spend, hidden chests,
+  achievements, a minimap, a full map, and localStorage save/continue.
+
+## Hand-in
+
+`main.ts` (Node 22, standard library only) validates the entry, copies
+`game/` and `screenshots/` to `/output` (or `MAKEFUN_OUTPUT_DIR`) and writes
+`dossier.json` with `buildDossier` from the kit's `vendor/makefun-game.ts`:
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-MIT licensed — see `LICENSE`.
+MIT licensed; see `LICENSE`.
