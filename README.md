@@ -1,4 +1,4 @@
-# Vale of Lanterns II — The Night the Star Fell
+# Vale of Lanterns III — The Night the Star Fell
 
 [![make.fun competition](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
 [![make.fun rank](https://make.fun/badge/best-open-world-game-20261224-0000/taedyeon1/vale-of-lanterns/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
@@ -30,7 +30,8 @@ with synthesized WebAudio sound.
 ## Controls
 
 - **WASD / Arrow keys** — move (smooth acceleration, click-to-move also works)
-- **Shift** — sprint (uses stamina) · **Space / J / mouse click on a foe** — sword swing
+- **Shift** — sprint (uses stamina) · **Space / J / mouse click on a foe** — 3-hit combo (3rd = finisher)
+- **K** — block / perfect parry (staggers Gloom) · **L** — dodge-roll with i-frames
 - **E** — talk / interact · **1 / 2** — dialogue choices
 - **F** — mount or leave your horse · **M** — world map · **Tab** — journal & achievements
 - **N** — mute · touch devices get a virtual joystick and buttons
@@ -42,9 +43,8 @@ with synthesized WebAudio sound.
 - A 7-step main story with a beginning, a twist and a festival ending, plus
   side quests (the blacksmith's ember ore, a child's lost cat).
 - 10 named NPCs whose dialogue changes with your progress, with typewriter
-  text and branching choices that change replies and rewards.
-- Combat with enemy patrol/chase AI, telegraphed lunges, knockback, drops and
-  a boss; stamina, sprinting, i-frames and a rideable horse.
+  text and branching choices with lasting effects: Mira's oath (mercy/resolve), Bram's blade path, and Sora's Warden plan (guard/dodge) change buffs, finisher damage and the ending lines.
+- Combat with enemy patrol/chase AI, telegraphed lunges, 3-hit combos, block/perfect-parry, dodge-roll i-frames, hit-stop, crit floaters, knockback, drops and a boss; a reactive camera frames the nearest foe and zooms in combat; stamina, sprinting, i-frames and a rideable horse.
 - Day/night cycle that strengthens the Gloom at night and moves townsfolk,
   collectible star lanterns and coins you can spend, hidden chests,
   achievements, a minimap, a full map, and localStorage save/continue.

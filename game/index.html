@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Vale of Lanterns II — The Night the Star Fell</title>
+<title>Vale of Lanterns III — The Night the Star Fell</title>
 <style>
   html,body{margin:0;padding:0;background:#10182e;height:100%;overflow:hidden;font-family:Georgia,'Times New Roman',serif}
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 35%,#24365e 0%,#10182e 70%)}
@@ -15,9 +15,10 @@
 <script>
 'use strict';
 /* ============================================================
-   VALE OF LANTERNS II — The Night the Star Fell
+   VALE OF LANTERNS III — The Night the Star Fell
    An original open-world adventure in one file: a living valley,
-   a seven-step story, side quests, branching dialogue, combat,
+   a seven-step story, side quests, branching dialogue with lasting choices,
+   combo / block / parry / dodge combat with hit-stop feedback, a reactive camera,
    a rideable horse, day/night, hidden chests and a festival ending.
    ============================================================ */
 const canvas = document.getElementById('game');
@@ -105,6 +106,10 @@ function sfx(name) {
   else if (name === 'step') tone(rr(95, 125), .05, 'sine', .018, 70);
   else if (name === 'splash') tone(500, .18, 'sine', .05, 180);
   else if (name === 'choice') tone(784, .12, 'triangle', .09);
+  else if (name === 'block') { tone(980, .1, 'square', .07, 720); tone(1560, .16, 'sine', .06); }
+  else if (name === 'parry') { tone(1568, .22, 'triangle', .12); tone(2093, .3, 'sine', .1, null, .05); }
+  else if (name === 'dodge') tone(300, .16, 'sine', .06, 720);
+  else if (name === 'finisher') { tone(160, .2, 'square', .12, 70); tone(1175, .25, 'triangle', .1, null, .04); }
 }
 let musicTimer = 0;
 const MUSIC_NOTES = [262, 294, 330, 392, 440, 523, 587, 659];
@@ -257,16 +262,19 @@ let stage = 0;                 /* main story step 0..7 */
 let counts = { shards: 0, slimes: 0, shrines: 0, kills: 0 };
 let side = { ore: 0, oreGot: 0, cat: 0 };   /* 0 none, 1 active, 2 done */
 let bladeUpgraded = false, catFollowing = false;
+let story = { oath: '', bladePath: '', wardenPlan: '' }; /* lasting branch choices */
+let hitStop = 0;
 let dayT = 0.36, playSeconds = 0, elapsed = 0;
 let dialogue = null, toasts = [], floaters = [], particles = [], fireworks = [], skyLanterns = [];
 let banner = null, currentZone = '', zonesVisited = {};
 let achievements = {};
 let clickTarget = null, interactHint = null;
-let cam = { x: PLAZA.x - VIEW_W / 2, y: PLAZA.y - VIEW_H / 2, shake: 0 };
+let cam = { x: PLAZA.x - VIEW_W / 2, y: PLAZA.y - VIEW_H / 2, shake: 0, zoom: 1 };
 const player = {
   x: PLAZA.x, y: PLAZA.y + 150, vx: 0, vy: 0, dir: -Math.PI / 2, face: 1,
   hp: 6, maxHp: 6, stam: 100, maxStam: 100, coins: 12, lanterns: 0,
-  attackT: 0, attackCd: 0, hurtT: 0, mounted: false, walkPhase: 0, stepT: 0, deadT: 0
+  attackT: 0, attackCd: 0, hurtT: 0, mounted: false, walkPhase: 0, stepT: 0, deadT: 0,
+  blockT: 0, dodgeT: 0, dodgeCd: 0, dodgeDir: 0, combo: 0, comboT: 0, comboStep: 0
 };
 const horse = { x: 1330, y: 1460, dir: Math.PI, phase: 0 };
 const cat = { x: 1180, y: 2320, phase: 0, found: false };
@@ -282,7 +290,9 @@ const ACHIEVEMENTS = [
   ['treasure', 'Hidden Treasure', 'Open a hidden chest'],
   ['friend', 'Friend of the Vale', 'Finish a side quest'],
   ['warden', 'Warden Breaker', 'Defeat the Gloom Warden'],
-  ['festival', 'Star Restored', 'Light the festival sky']
+  ['festival', 'Star Restored', 'Light the festival sky'],
+  ['parryMaster', 'Perfect Parry', 'Parry a Gloom lunge with K'],
+  ['comboMaster', 'Lantern Combo', 'Land a 3-hit finisher']
 ];
 function unlock(id) {
   if (achievements[id]) return;
@@ -408,10 +418,19 @@ function dialogueAdvance(choiceIdx) {
 }
 function endDialogue() { dialogue = null; saveGame(); }
 function applyEffect(effect) {
-  if (effect === 'acceptQuest') setStage(1, 'Follow the golden marker to each shard');
-  else if (effect === 'blade') { bladeUpgraded = true; setStage(4, 'Your sword now deals double damage'); burst(player.x, player.y - 20, 26, ['#ffd76a', '#fff3d6', '#f0a83c'], 150, .9, 4, 60); }
-  else if (effect === 'bladeCoins') { bladeUpgraded = true; player.coins += 20; floater(player.x, player.y - 60, '+20 coins', '#ffd76a'); setStage(4, 'Bram pays for the spare shard-light'); }
-  else if (effect === 'soraDone') setStage(6, 'The Warden waits before the castle gate');
+  if (effect === 'acceptQuest' || effect === 'oathMercy' || effect === 'oathResolve') {
+    story.oath = effect === 'oathResolve' ? 'resolve' : 'mercy';
+    if (story.oath === 'mercy') { player.lanterns++; toast('Oath of Mercy: Mira gives you a festival lantern', '#ffe9a8'); }
+    else { player.maxStam += 20; player.stam = player.maxStam; toast('Oath of Resolve: stamina up — K block, L dodge', '#cfe8ff'); }
+    setStage(1, 'Follow the golden marker to each shard');
+  }
+  else if (effect === 'blade') { story.bladePath = 'light'; bladeUpgraded = true; setStage(4, 'Your sword now deals double damage'); burst(player.x, player.y - 20, 26, ['#ffd76a', '#fff3d6', '#f0a83c'], 150, .9, 4, 60); }
+  else if (effect === 'bladeCoins') { story.bladePath = 'coin'; bladeUpgraded = true; player.coins += 20; floater(player.x, player.y - 60, '+20 coins', '#ffd76a'); setStage(4, 'Bram pays for the spare shard-light'); }
+  else if (effect === 'soraDone' || effect === 'planGuard' || effect === 'planDodge') {
+    story.wardenPlan = effect === 'planDodge' ? 'dodge' : 'guard';
+    toast(story.wardenPlan === 'guard' ? 'Plan: hold K to block, parry the swell' : 'Plan: L dodge-roll through the lunge, finisher after', '#ffd76a');
+    setStage(6, 'The Warden waits before the castle gate');
+  }
   else if (effect === 'oreStart') { side.ore = 1; toast('Side quest: Ember Ore for Bram (' + side.oreGot + '/3)', '#cfe8ff'); }
   else if (effect === 'oreDone') { side.ore = 2; player.coins += 35; player.maxStam += 25; player.stam = player.maxStam; floater(player.x, player.y - 60, '+35 coins, stamina up!', '#ffd76a'); unlock('friend'); }
   else if (effect === 'catStart') { side.cat = 1; toast('Side quest: Find Miso the cat in Sunwheat Fields', '#cfe8ff'); }
@@ -435,12 +454,12 @@ function npcDialogue(npc) {
       L('Elder Mira', 'You saw it too, child. Last night our guiding star tore loose and fell over the vale, and the festival lanterns went dark with it.'),
       L('Elder Mira', 'Its light scattered into five shards. Worse, the Gloom that lives in unlit places is feeding on them. If it keeps that light, the vale stays dark for good.'),
       L('Elder Mira', 'You are my apprentice, and the only one the old lantern answers to. Will you gather the shards and bring our star home?', [
-        { label: 'I will. Where do I start?', effect: 'acceptQuest', reply: [L('Elder Mira', 'Follow the golden marker. Forest, fields, bridge, lake, castle road — the shards hum where they landed. Take my lantern; it knows the way.')] },
-        { label: 'Why me, Elder?', effect: 'acceptQuest', reply: [L('Elder Mira', 'Because when the star fell, every lantern in town went out — except the one in your hand. The vale has already chosen. Go, and come back to me.')] }
+        { label: 'I will — mercy first. Where do I start?', effect: 'oathMercy', reply: [L('Elder Mira', 'Follow the golden marker. Forest, fields, bridge, lake, castle road — the shards hum where they landed. Take my lantern; it knows the way.')] },
+        { label: 'Why me? I swear resolve either way.', effect: 'oathResolve', reply: [L('Elder Mira', 'Because when the star fell, every lantern in town went out — except the one in your hand. The vale has already chosen. Go, and come back to me.')] }
       ])
     ];
     if (stage === 7) return [
-      L('Elder Mira', 'The shards sing together again... and the Warden\u2019s shadow is gone from the castle road. You did what the whole vale could not.'),
+      L('Elder Mira', 'The shards sing together again... ' + (story.oath === 'resolve' ? 'Your oath of resolve held when the dark pushed hardest.' : 'Your oath of mercy lit more than lanterns tonight.') + (story.wardenPlan === 'dodge' ? ' Sora saw you dance through the Warden\u2019s lunge.' : ' Sora saw your guard turn the Warden aside.') + ' You did what the whole vale could not.'),
       L('Elder Mira', 'Raise the lantern, child. Let the star remember its road home.', [
         { label: 'Raise the lantern', effect: 'festival', reply: [] }
       ])
@@ -491,8 +510,8 @@ function npcDialogue(npc) {
       L('Sora', 'Three shrines lit — I watched their flames come up one by one. So the rumours are true: Mira\u2019s apprentice is relighting the vale.'),
       L('Sora', 'Then hear the warning my light was built for. The Gloom did not just feed on the shards. It gathered itself into a Warden, and it is waiting before Starfall Castle for whoever carries the light home.'),
       L('Sora', 'It lunges after it swells — dodge the swell, strike while it recovers. And when it calls smaller Gloom to its side, clear them first. Ready?', [
-        { label: 'Ready. The star comes home tonight.', effect: 'soraDone', reply: [L('Sora', 'Then my beam will follow you up the castle road. Go, lantern-keeper.')] },
-        { label: 'Any last advice?', effect: 'soraDone', reply: [L('Sora', 'Sprint to bait the lunge, swing with Space, and keep your lanterns bright. Fear is just darkness that hasn\u2019t met you yet.')] }
+        { label: 'Ready — I will guard and parry it.', effect: 'planGuard', reply: [L('Sora', 'Then my beam will follow you up the castle road. Go, lantern-keeper.')] },
+        { label: 'Any last advice? I will dodge and counter.', effect: 'planDodge', reply: [L('Sora', 'Sprint to bait the lunge, swing with Space, and keep your lanterns bright. Fear is just darkness that hasn\u2019t met you yet.')] }
       ])
     ];
     if (stage < 5) return [L('Sora', 'My light turns for ships that mostly aren\u2019t there. Lately it turns for something darker. Light the wayshrines, then come back to me.')];
@@ -542,6 +561,8 @@ window.addEventListener('keydown', e => {
   else if (k === 'e') interact();
   else if (k === 'f') toggleMount();
   else if (k === ' ' || k === 'j') tryAttack();
+  else if (k === 'k') tryBlock();
+  else if (k === 'l') tryDodge();
   else if (k === 'escape') { showMap = false; showJournal = false; }
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -570,7 +591,7 @@ canvas.addEventListener('mousedown', e => {
   }
   if (showMap || showJournal) { showMap = false; showJournal = false; return; }
   /* click: swing at a nearby foe, otherwise walk toward the point */
-  const wx = p.x + cam.x, wy = p.y + cam.y;
+  const wx = cam.x + VIEW_W / 2 + (p.x - VIEW_W / 2) / cam.zoom, wy = cam.y + VIEW_H / 2 + (p.y - VIEW_H / 2) / cam.zoom;
   const foe = enemies.find(en => en.alive && dist(wx, wy, en.x, en.y) < 70 && dist(player.x, player.y, en.x, en.y) < 150);
   if (foe) { player.dir = Math.atan2(foe.y - player.y, foe.x - player.x); tryAttack(); }
   else clickTarget = { x: clamp(wx, 70, WORLD_W - 70), y: clamp(wy, 300, WORLD_H - 70) };
@@ -583,6 +604,8 @@ canvas.addEventListener('touchstart', e => {
   if (p.x < 300 && p.y > 380) touchJoy = { ox: p.x, oy: p.y, x: p.x, y: p.y };
   else if (p.x > 1120 && p.y > 520) tryAttack();
   else if (p.x > 1010 && p.x <= 1120 && p.y > 520) interact();
+  else if (p.x > 1120 && p.y > 380 && p.y <= 520) tryBlock();
+  else if (p.x > 1010 && p.x <= 1120 && p.y > 380 && p.y <= 520) tryDodge();
   else clickTarget = { x: p.x + cam.x, y: p.y + cam.y };
 }, { passive: false });
 canvas.addEventListener('touchmove', e => { e.preventDefault(); if (touchJoy) { const p = canvasPos(e); touchJoy.x = p.x; touchJoy.y = p.y; } }, { passive: false });
@@ -625,26 +648,55 @@ function clockLabel() {
 }
 
 /* ---------- combat and movement feel ---------- */
+function tryBlock() {
+  if (mode !== 'play' || dialogue || player.mounted || player.dodgeT > 0) return;
+  player.blockT = .38; sfx('block');
+  burst(player.x + Math.cos(player.dir) * 34, player.y - 24 + Math.sin(player.dir) * 20, 6, ['#cfe8ff', '#ffffff'], 70, .3, 3, 0);
+}
+function tryDodge() {
+  if (mode !== 'play' || dialogue || player.mounted || player.dodgeCd > 0 || player.stam < 18) return;
+  let dx = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
+  let dy = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
+  if (!dx && !dy) { dx = Math.cos(player.dir); dy = Math.sin(player.dir); }
+  const m = Math.hypot(dx, dy); dx /= m; dy /= m;
+  player.dodgeDir = Math.atan2(dy, dx); player.dir = player.dodgeDir;
+  player.dodgeT = .34; player.dodgeCd = .62; player.stam -= 18; player.hurtT = Math.max(player.hurtT, .34);
+  player.vx = dx * 560; player.vy = dy * 560; clickTarget = null; sfx('dodge');
+  burst(player.x, player.y + 12, 12, ['#e8dcc0', '#cfe8ff'], 90, .45, 4, -20);
+}
 function tryAttack() {
-  if (mode !== 'play' || dialogue || player.attackCd > 0 || player.mounted) return;
-  player.attackT = .24; player.attackCd = .38; sfx('swing');
-  const dmg = bladeUpgraded ? 2 : 1;
+  if (mode !== 'play' || dialogue || player.attackCd > 0 || player.mounted || player.dodgeT > 0) return;
+  /* 3-hit combo: swing again inside the window, third hit is a finisher */
+  player.comboStep = player.comboT > 0 ? player.comboStep % 3 + 1 : 1;
+  player.comboT = .95;
+  const finisher = player.comboStep === 3;
+  player.attackT = finisher ? .32 : .24; player.attackCd = finisher ? .46 : .30; sfx(finisher ? 'finisher' : 'swing');
+  player.vx += Math.cos(player.dir) * (finisher ? 190 : 95);
+  player.vy += Math.sin(player.dir) * (finisher ? 190 : 95);
+  const dmg = (bladeUpgraded ? 2 : 1) + (finisher ? 1 : 0) + (story.bladePath === 'light' && finisher ? 1 : 0);
+  let landed = false;
   for (const en of enemies) {
     if (!en.alive) continue;
     const d = dist(player.x, player.y, en.x, en.y);
     const ang = Math.atan2(en.y - player.y, en.x - player.x);
     let diff = Math.abs(((ang - player.dir) % TAU + TAU) % TAU); if (diff > Math.PI) diff = TAU - diff;
-    if (d < (en.boss ? 135 : 105) && diff < 1.25) hitEnemy(en, dmg);
+    if (d < (en.boss ? 145 : 115) + (finisher ? 34 : 0) && diff < (finisher ? 1.65 : 1.25)) { hitEnemy(en, dmg, finisher); landed = true; }
   }
+  if (landed) {
+    player.combo++; player.comboT = 1.15;
+    if (finisher) { unlock('comboMaster'); floater(player.x, player.y - 92, 'FINISHER x' + player.combo, '#ffd76a'); }
+  } else if (finisher) { player.combo = 0; }
 }
-function hitEnemy(en, dmg) {
-  en.hp -= dmg; en.flash = .16; en.state = 'chase';
+function hitEnemy(en, dmg, finisher) {
+  en.hp -= dmg; en.flash = .2; en.state = 'chase'; en.squash = 0;
   const a = Math.atan2(en.y - player.y, en.x - player.x);
-  const kb = en.boss ? 60 : 260;
+  const kb = (en.boss ? 70 : 300) * (finisher ? 1.7 : 1);
   en.vx += Math.cos(a) * kb; en.vy += Math.sin(a) * kb;
-  burst(en.x, en.y - 14, en.boss ? 18 : 10, ['#8ee89a', '#4e9e5f', '#d8ffd8'], 170, .55, 5, 220);
-  floater(en.x, en.y - 52, '-' + dmg, '#ffe9a8'); sfx('hit');
-  cam.shake = Math.max(cam.shake, en.boss ? 7 : 3);
+  burst(en.x, en.y - 14, finisher ? 30 : (en.boss ? 18 : 12), ['#8ee89a', '#4e9e5f', '#ffd76a', '#ffffff'], finisher ? 280 : 180, .6, finisher ? 6 : 5, 220);
+  floater(en.x + rr(-14, 14), en.y - 58, (finisher ? 'CRIT -' : '-') + dmg, finisher ? '#ffd76a' : '#ffe9a8');
+  sfx(finisher ? 'finisher' : 'hit');
+  hitStop = Math.max(hitStop, finisher ? .085 : .045); /* hit-stop: brief freeze sells impact */
+  cam.shake = Math.max(cam.shake, finisher ? 10 : (en.boss ? 7 : 4));
   if (en.hp <= 0) killEnemy(en);
   else if (en.boss && en.spawnedMinions < 2 && en.hp <= en.maxHp * (en.spawnedMinions === 0 ? .66 : .33)) {
     en.spawnedMinions++;
@@ -677,7 +729,24 @@ function killEnemy(en) {
   saveGame();
 }
 function hurtPlayer(dmg, fromX, fromY) {
-  if (player.hurtT > 0 || mode !== 'play') return;
+  if (mode !== 'play') return;
+  if (player.dodgeT > 0) { floater(player.x, player.y - 78, 'EVADED', '#cfe8ff'); return; }
+  if (player.blockT > 0 || keys['k']) {
+    const perfect = player.blockT > .16;
+    player.hurtT = .55; player.stam = Math.max(0, player.stam - (perfect ? 4 : 16));
+    const a = Math.atan2(player.y - fromY, player.x - fromX);
+    player.vx += Math.cos(a) * (perfect ? 60 : 170); player.vy += Math.sin(a) * (perfect ? 60 : 170);
+    burst(player.x + Math.cos(player.dir) * 38, player.y - 26, perfect ? 26 : 12, ['#ffd76a', '#cfe8ff', '#ffffff'], perfect ? 240 : 140, .5, 4, 80);
+    floater(player.x, player.y - 84, perfect ? 'PERFECT PARRY!' : 'BLOCKED', perfect ? '#ffd76a' : '#cfe8ff');
+    sfx(perfect ? 'parry' : 'block'); hitStop = Math.max(hitStop, perfect ? .09 : .04); cam.shake = Math.max(cam.shake, perfect ? 8 : 4);
+    if (perfect) {
+      unlock('parryMaster');
+      for (const en of enemies) if (en.alive && dist(player.x, player.y, en.x, en.y) < 190) { en.state = 'recover'; en.t = Math.max(en.t, en.boss ? .9 : 1.5); en.vx -= Math.cos(a) * 260; en.vy -= Math.sin(a) * 260; }
+    }
+    return;
+  }
+  if (player.hurtT > 0) return;
+  player.combo = 0; player.comboStep = 0; player.comboT = 0;
   player.hp -= dmg; player.hurtT = 1.1; cam.shake = Math.max(cam.shake, 8); sfx('hurt');
   const a = Math.atan2(player.y - fromY, player.x - fromX);
   player.vx += Math.cos(a) * 320; player.vy += Math.sin(a) * 320;
@@ -739,7 +808,7 @@ function saveGame() {
   if (mode === 'title') return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      stage, counts, side, bladeUpgraded, dayT, playSeconds, achievements, zonesVisited,
+      stage, counts, side, bladeUpgraded, story, dayT, playSeconds, achievements, zonesVisited,
       px: player.x, py: player.y, hp: player.hp, maxHp: player.maxHp, maxStam: player.maxStam,
       coins: player.coins, lanterns: player.lanterns,
       taken: pickups.map((p, i) => p.taken ? i : -1).filter(i => i >= 0),
@@ -751,7 +820,7 @@ function loadGame() {
   try {
     const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false;
     const s = JSON.parse(raw);
-    stage = s.stage; counts = s.counts; side = s.side; bladeUpgraded = s.bladeUpgraded;
+    stage = s.stage; counts = s.counts; side = s.side; bladeUpgraded = s.bladeUpgraded; story = s.story || { oath: '', bladePath: '', wardenPlan: '' };
     dayT = s.dayT; playSeconds = s.playSeconds || 0; achievements = s.achievements || {}; zonesVisited = s.zonesVisited || {};
     player.x = s.px; player.y = s.py; player.hp = s.hp; player.maxHp = s.maxHp; player.maxStam = s.maxStam;
     player.coins = s.coins; player.lanterns = s.lanterns;
@@ -766,9 +835,9 @@ function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) 
 
 function resetWorld() {
   stage = 0; counts = { shards: 0, slimes: 0, shrines: 0, kills: 0 };
-  side = { ore: 0, oreGot: 0, cat: 0 }; bladeUpgraded = false; catFollowing = false;
+  side = { ore: 0, oreGot: 0, cat: 0 }; bladeUpgraded = false; catFollowing = false; story = { oath: '', bladePath: '', wardenPlan: '' }; hitStop = 0;
   dayT = 0.36; playSeconds = 0; achievements = {}; zonesVisited = {};
-  Object.assign(player, { x: PLAZA.x, y: PLAZA.y + 170, vx: 0, vy: 0, dir: -Math.PI / 2, hp: 6, maxHp: 6, stam: 100, maxStam: 100, coins: 12, lanterns: 0, mounted: false, hurtT: 0, attackCd: 0 });
+  Object.assign(player, { x: PLAZA.x, y: PLAZA.y + 170, vx: 0, vy: 0, dir: -Math.PI / 2, hp: 6, maxHp: 6, stam: 100, maxStam: 100, coins: 12, lanterns: 0, mounted: false, hurtT: 0, attackCd: 0, blockT: 0, dodgeT: 0, dodgeCd: 0, combo: 0, comboT: 0, comboStep: 0 });
   horse.x = 1330; horse.y = 1460; cat.x = 1180; cat.y = 2320; cat.found = false;
   resetNpcs(); resetPickups(); resetChestsAndShrines(); resetEnemies();
   toasts = []; floaters = []; particles = []; fireworks = []; skyLanterns = []; dialogue = null;
@@ -802,6 +871,7 @@ function update(dt) {
     skyLanterns.forEach(l => { l.y += l.vy * dt; l.x += Math.sin(elapsed + l.ph) * 12 * dt; });
     return;
   }
+  if (hitStop > 0) { hitStop -= dt; updateAmbient(dt * .25); return; }
   playSeconds += dt;
   dayT = (dayT + dt / 300) % 1;                 /* a full day in five minutes */
   updateMusic(dt); updateAmbient(dt); updateFireworks(dt);
@@ -823,12 +893,19 @@ function update(dt) {
     break;
   }
   interactHint = nearestInteract();
-  /* camera: smooth follow with look-ahead toward movement */
-  const lookX = player.vx * .32, lookY = player.vy * .32;
-  const tx = clamp(player.x + lookX - VIEW_W / 2, 0, WORLD_W - VIEW_W);
-  const ty = clamp(player.y + lookY - VIEW_H / 2, 0, WORLD_H - VIEW_H);
+  /* reactive camera: velocity + facing look-ahead, frames nearest foe, zooms in combat */
+  let foe = null, foeD = 460;
+  for (const en of enemies) if (en.alive) { const d = dist(player.x, player.y, en.x, en.y); if (d < foeD) { foeD = d; foe = en; } }
+  const focusX = foe ? lerp(player.x, foe.x, foe.boss ? .34 : .22) : player.x;
+  const focusY = foe ? lerp(player.y, foe.y, foe.boss ? .34 : .22) : player.y;
+  const lookX = player.vx * .34 + Math.cos(player.dir) * (foe ? 26 : 54);
+  const lookY = player.vy * .34 + Math.sin(player.dir) * (foe ? 16 : 34);
+  const tx = clamp(focusX + lookX - VIEW_W / 2, 0, WORLD_W - VIEW_W);
+  const ty = clamp(focusY + lookY - VIEW_H / 2, 0, WORLD_H - VIEW_H);
   cam.x = lerp(cam.x, tx, 1 - Math.pow(.0015, dt));
   cam.y = lerp(cam.y, ty, 1 - Math.pow(.0015, dt));
+  const zoomT = player.mounted ? .94 : (foe ? (foe.boss ? 1.1 : 1.06) : 1);
+  cam.zoom = lerp(cam.zoom, zoomT, 1 - Math.pow(.01, dt));
   cam.shake = Math.max(0, cam.shake - dt * 26);
 }
 function updatePlayer(dt) {
@@ -848,7 +925,8 @@ function updatePlayer(dt) {
   const sprinting = wantSprint && !player.mounted;
   if (sprinting) player.stam = Math.max(0, player.stam - dt * 26);
   else player.stam = Math.min(player.maxStam, player.stam + dt * (mag > 0 ? 11 : 20));
-  const maxSpeed = player.mounted ? (keys['shift'] ? 540 : 420) : (sprinting ? 375 : 238);
+  const blocking = (player.blockT > 0 || keys['k']) && !player.mounted;
+  const maxSpeed = player.dodgeT > 0 ? 580 : player.mounted ? (keys['shift'] ? 540 : 420) : blocking ? 105 : (sprinting ? 375 : 238);
   const accel = player.mounted ? 900 : 1500;
   player.vx += ix * accel * dt; player.vy += iy * accel * dt;
   const damp = Math.pow(mag > 0 ? .12 : .0001, dt);   /* snappy stop, smooth start */
@@ -866,6 +944,12 @@ function updatePlayer(dt) {
   player.walkPhase += sp * dt * (player.mounted ? .02 : .055);
   player.stepT -= dt;
   if (sp > 60 && player.stepT <= 0) { player.stepT = player.mounted ? .34 : .3; sfx('step'); if (sprinting) burst(player.x, player.y + 16, 2, ['#e8dcc0'], 40, .4, 3, -10); }
+  player.blockT = Math.max(0, player.blockT - dt);
+  player.dodgeT = Math.max(0, player.dodgeT - dt);
+  player.dodgeCd = Math.max(0, player.dodgeCd - dt);
+  player.comboT = Math.max(0, player.comboT - dt);
+  if (player.comboT <= 0) { player.combo = 0; player.comboStep = 0; }
+  if (player.dodgeT > 0 && Math.random() < .8) particles.push({ x: player.x, y: player.y - 18, vx: -player.vx * .12, vy: 10, t: 0, life: .32, size: 13, color: 'rgba(160,210,255,.55)', grav: 0 });
   player.attackT = Math.max(0, player.attackT - dt);
   player.attackCd = Math.max(0, player.attackCd - dt);
   player.hurtT = Math.max(0, player.hurtT - dt);
@@ -1488,7 +1572,7 @@ function drawPlayer() {
     const a0 = player.dir - 1.15 + p * 2.3;
     ctx.save(); ctx.translate(player.x, player.y - 22);
     ctx.fillStyle = bladeUpgraded ? 'rgba(255,215,106,.42)' : 'rgba(200,230,255,.38)';
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 96, player.dir - 1.15, a0); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, player.comboStep === 3 ? 132 : 102, player.dir - 1.15, a0); ctx.closePath(); ctx.fill();
     ctx.rotate(a0);
     ctx.fillStyle = bladeUpgraded ? '#ffe9a8' : '#dfe9f2';
     ctx.beginPath(); ctx.moveTo(18, -4); ctx.lineTo(88, -2); ctx.lineTo(98, 0); ctx.lineTo(88, 3); ctx.lineTo(18, 5); ctx.closePath(); ctx.fill();
@@ -1500,6 +1584,13 @@ function drawPlayer() {
     ctx.save(); ctx.translate(player.x - 16 * player.face, player.y - 6); ctx.rotate(player.face * .7);
     ctx.fillStyle = bladeUpgraded ? '#ffe9a8' : '#c8d6e2'; ctx.fillRect(-3, 0, 6, 40);
     ctx.fillStyle = '#6e4a2c'; ctx.fillRect(-3, -12, 6, 13); ctx.restore();
+  }
+  if ((player.blockT > 0 || keys['k']) && !player.mounted) {
+    ctx.save(); ctx.translate(player.x, player.y - 24); ctx.rotate(player.dir);
+    ctx.strokeStyle = player.blockT > .16 ? 'rgba(255,215,106,.95)' : 'rgba(160,210,255,.85)'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(0, 0, 48, -.85, .85); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 56, -.6, .6); ctx.stroke(); ctx.restore();
   }
   if (clickTarget) {
     ctx.strokeStyle = 'rgba(255,215,106,.9)'; ctx.lineWidth = 3;
@@ -1537,7 +1628,7 @@ function drawParticlesAndFloaters() {
 function drawWorld() {
   const shakeX = cam.shake ? rr(-cam.shake, cam.shake) : 0;
   const shakeY = cam.shake ? rr(-cam.shake, cam.shake) : 0;
-  ctx.save(); ctx.translate(-cam.x + shakeX, -cam.y + shakeY);
+  ctx.save(); ctx.translate(VIEW_W / 2, VIEW_H / 2); ctx.scale(cam.zoom, cam.zoom); ctx.translate(-VIEW_W / 2 - cam.x + shakeX, -VIEW_H / 2 - cam.y + shakeY);
   drawGround();
   for (const p of pickups) drawPickup(p);
   for (const s of SIGNS) drawSign(s);
@@ -1641,8 +1732,14 @@ function drawHud() {
   text((isNight() ? '☾ ' : '☀ ') + clockLabel(), 640, 39, 19, '#ffe9b8', 'center', 'bold');
   drawMinimap();
   /* controls hint */
-  ctx.fillStyle = 'rgba(20,18,32,.62)'; roundRect(18, VIEW_H - 46, 640, 34, 10); ctx.fill();
-  text('WASD move · Shift sprint · Space attack · E talk · F horse · M map · Tab journal · N mute', 34, VIEW_H - 28, 16, '#e8eef8', 'left');
+  ctx.fillStyle = 'rgba(20,18,32,.62)'; roundRect(18, VIEW_H - 46, 760, 34, 10); ctx.fill();
+  text('WASD move · Shift sprint · Space combo · K block/parry · L dodge · E talk · F horse · M map', 34, VIEW_H - 28, 16, '#e8eef8', 'left');
+  if (player.combo > 1 || player.comboStep === 3) {
+    panel(VIEW_W - 252, 210, 234, 58, .86);
+    shadowText(player.combo + ' HITS', VIEW_W - 135, 232, 28, '#ffd76a', 'center', 'bold');
+    ctx.fillStyle = 'rgba(255,255,255,.2)'; roundRect(VIEW_W - 228, 252, 188, 7, 4); ctx.fill();
+    ctx.fillStyle = '#ffd76a'; roundRect(VIEW_W - 228, 252, 188 * clamp(player.comboT / 1.15, 0, 1), 7, 4); ctx.fill();
+  }
   /* interact prompt, floating */
   if (interactHint && !dialogue) {
     const label = interactHint.label;
@@ -1675,7 +1772,7 @@ function drawHud() {
     ctx.fillStyle = 'rgba(255,215,106,.8)'; circle(touchJoy.x, touchJoy.y, 26); ctx.fill();
   }
   if ('ontouchstart' in window) {
-    for (const b of [{ x: 1176, y: 596, label: 'ATK' }, { x: 1064, y: 596, label: 'E' }]) {
+    for (const b of [{ x: 1176, y: 596, label: 'ATK' }, { x: 1064, y: 596, label: 'E' }, { x: 1176, y: 472, label: 'BLK' }, { x: 1064, y: 472, label: 'DGE' }]) {
       ctx.fillStyle = 'rgba(26,24,38,.7)'; circle(b.x, b.y, 46); ctx.fill();
       ctx.strokeStyle = 'rgba(255,215,106,.7)'; ctx.lineWidth = 3; circle(b.x, b.y, 46); ctx.stroke();
       text(b.label, b.x, b.y, 22, '#ffe9b8', 'center', 'bold');
@@ -1847,7 +1944,7 @@ function drawTitle() {
   if (hasSave()) mkButton('Continue Saved Journey', 446, true, false);
   panel(290, 524, 700, 148, .8);
   text('HOW TO PLAY', VIEW_W / 2, 550, 19, '#ffd76a', 'center', 'bold');
-  text('WASD / arrows / click — move      Shift — sprint      Space — sword', VIEW_W / 2, 584, 19, '#e8eef8', 'center');
+  text('WASD / arrows / click — move      Shift — sprint      Space — 3-hit combo      K — block/parry      L — dodge', VIEW_W / 2, 584, 19, '#e8eef8', 'center');
   text('E — talk & interact      1 / 2 — dialogue choices      F — mount horse', VIEW_W / 2, 614, 19, '#e8eef8', 'center');
   text('M — world map      Tab — journal      N — mute      Touch supported', VIEW_W / 2, 644, 19, '#e8eef8', 'center');
 }
